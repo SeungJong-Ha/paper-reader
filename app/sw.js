@@ -1,14 +1,25 @@
 /* 서비스 워커: 앱 파일을 저장해 두고 오프라인으로 실행 + 안드로이드 공유 메뉴로 받은 파일 처리.
    논문 내용은 어디로도 보내지 않음. */
-const VERSION = "paper-reader-v6";
+const VERSION = "paper-reader-v7";
 const ASSETS = [
   "./", "./index.html", "./app.css", "./app.js", "./manifest.webmanifest",
-  "./parser-worker.js", "./parser/paper_parser.wasm",
+  "./parser-worker.js",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png",
   "./fonts/lmroman10-regular.otf", "./fonts/lmroman10-italic.otf",
   "./fonts/lmroman10-bold.otf", "./fonts/lmroman10-bolditalic.otf",
   "./fonts/lmromancaps10-regular.otf",
 ];
+
+// 변환기(WASM, 약 10MB)는 설치를 붙잡지 않도록 따로 받아 둠.
+// 큰 파일을 설치 단계에서 받다가 끊기면 서비스 워커가 설치되지 않아 "앱 설치"가 실패함.
+const LATE = ["./parser/paper_parser.wasm"];
+function prefetchLate() {
+  return caches.open(VERSION).then(c => Promise.all(LATE.map(u =>
+    c.match(u).then(r => r || c.add(u)).catch(() => {})
+  )));
+}
+
+self.addEventListener("message", e => { if (e.data === "prefetch") prefetchLate(); });
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -19,6 +30,7 @@ self.addEventListener("activate", e => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== "share-inbox").map(k => caches.delete(k))))
       .then(() => self.clients.claim())
+      .then(() => { prefetchLate(); })   // 기다리지 않음
   );
 });
 

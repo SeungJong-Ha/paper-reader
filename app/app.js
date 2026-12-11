@@ -487,7 +487,11 @@ $("#file-input").addEventListener("change", e => { importFiles([...e.target.file
 (async function start() {
   applySettings();
   if ("serviceWorker" in navigator) {
-    try { await navigator.serviceWorker.register("sw.js"); } catch (e) {}
+    try {
+      await navigator.serviceWorker.register("sw.js");
+      // 오프라인에서도 PDF를 변환할 수 있게 변환기를 미리 받아 둠 (설치와 별개, 실패해도 괜찮음)
+      navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage("prefetch")).catch(() => {});
+    } catch (e) {}
   }
   const params = new URLSearchParams(location.search);
   if (params.has("shared")) {
