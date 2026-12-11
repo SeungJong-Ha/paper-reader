@@ -1,0 +1,56 @@
+/* 서비스 워커: 앱 파일을 저장해 두고 오프라인으로 실행 + 안드로이드 공유 메뉴로 받은 파일 처리.
+   논문 내용은 어디로도 보내지 않음. */
+const VERSION = "paper-reader-v6";
+const ASSETS = [
+  "./", "./index.html", "./app.css", "./app.js", "./manifest.webmanifest",
+  "./parser-worker.js", "./parser/paper_parser.wasm",
+  "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png",
+  "./fonts/lmroman10-regular.otf", "./fonts/lmroman10-italic.otf",
+  "./fonts/lmroman10-bold.otf", "./fonts/lmroman10-bolditalic.otf",
+  "./fonts/lmromancaps10-regular.otf",
+];
+
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", e => {
+  e.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== "share-inbox").map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", e => {
+  const url = new URL(e.request.url);
+  if (url.origin !== location.origin) return;           // 다른 곳으로 가는 요청은 관여하지 않음 (앱은 만들지도 않음)
+
+  if (e.request.method === "POST" && url.pathname.endsWith("/share-target")) {
+    e.respondWith((async () => {
+      const form = await e.request.formData();
+      const inbox = await caches.open("share-inbox");
+      let i = 0;
+      for (const f of form.getAll("file")) {
+        if (!(f instanceof File)) continue;
+        const key = new URL(`./__inbox/${Date.now() + i++}-${encodeURIComponent(f.name || "paper")}`, self.registration.scope);
+        await inbox.put(key, new Response(f));
+      }
+      return Response.redirect(new URL("./?shared=1", self.registration.scope).href, 303);
+    })());
+    return;
+  }
+
+  if (e.request.method !== "GET") return;
+  e.respondWith((async () => {
+    const cached = await caches.match(e.request, { ignoreSearch: true });
+    if (cached) return cached;
+    try {
+      const res = await fetch(e.request);
+      if (res.ok && res.type === "basic") (await caches.open(VERSION)).put(e.request, res.clone());
+      return res;
+    } catch (err) {
+      return (await caches.match("./index.html")) || Response.error();
+    }
+  })());
+});

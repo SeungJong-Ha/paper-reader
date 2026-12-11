@@ -1,0 +1,32 @@
+[package]
+name = "paper-parser"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "논문 PDF → 앱용 HTML (폰 브라우저 안에서 WASM으로 실행, 네트워크 없음)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pdf_oxide = { version = "0.3.78", default-features = false }
+hayro = "0.10.0"
+fancy-regex = "0.14"
+regex = "1"
+unicode-normalization = "0.1"
+base64 = "0.22"
+jpeg-encoder = { version = "0.6", default-features = false, features = ["std"] }
+miniz_oxide = "0.8"
+skrifa = "0.50"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

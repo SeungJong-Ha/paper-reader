@@ -1,0 +1,20 @@
+# 논문 원본·변환 결과는 저장소에 넣지 않음 (저작권 + 개인 자료)
+*.pdf
+*.epub
+/output/
+/samples/
+/papers/
+# app/ 밖의 .html은 변환 결과물
+*.html
+!app/index.html
+
+# 파이썬
+.venv/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# 로컬 전용 (인수인계 메모)
+HANDOFF.md

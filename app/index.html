@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 외부로 나가는 모든 연결 차단: 앱 자신의 파일과 논문 안에 들어 있는 그림(data:)만 허용 -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#121212">
+<title>논문 리더</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ───── 서재 ───── -->
+<section id="library" class="view">
+  <header class="lib-head">
+    <h1>논문 리더</h1>
+    <button id="btn-settings-lib" class="icon-btn" aria-label="설정">Aa</button>
+  </header>
+  <ul id="paper-list" class="paper-list"></ul>
+  <div id="empty" class="empty" hidden>
+    <p>아직 논문이 없어요.</p>
+    <p class="dim">논문 <b>PDF</b>를 아래 버튼으로 가져오거나, 내 파일에서 <b>공유 → 논문 리더</b>로 보내세요.
+      변환은 이 기기 안에서 해요. Mac에서 <code>paper2epub.py</code>로 만든 <b>.html</b>도 가져올 수 있어요.</p>
+  </div>
+  <label class="fab" for="file-input">＋ 가져오기</label>
+  <input id="file-input" type="file" accept=".pdf,application/pdf,.html,.htm,text/html" multiple hidden>
+  <p class="privacy dim">논문은 이 기기 안에만 저장돼요. 앱은 인터넷으로 아무것도 보내지 않아요.</p>
+</section>
+
+<!-- ───── 읽기 화면 ───── -->
+<section id="reader" class="view" hidden>
+  <div id="progress"><div id="progress-bar"></div></div>
+  <header id="topbar">
+    <button id="btn-back" class="icon-btn" aria-label="서재로">←</button>
+    <div id="reader-title" class="title"></div>
+    <button id="btn-toc" class="icon-btn" aria-label="목차">☰</button>
+    <button id="btn-settings" class="icon-btn" aria-label="설정">Aa</button>
+  </header>
+  <article id="paper" class="paper"></article>
+  <button id="return-pill" hidden>↩ 읽던 곳으로</button>
+</section>
+
+<!-- ───── 목차 ───── -->
+<div id="toc-panel" class="panel" hidden>
+  <div class="panel-head"><b>목차</b><button class="icon-btn" data-close>✕</button></div>
+  <nav id="toc-list"></nav>
+</div>
+
+<!-- ───── 설정 ───── -->
+<div id="settings-panel" class="panel bottom" hidden>
+  <div class="panel-head"><b>보기 설정</b><button class="icon-btn" data-close>✕</button></div>
+  <div class="setting">
+    <span>글자 크기</span>
+    <button class="step" data-set="fontSize" data-delta="-1">가−</button>
+    <output id="out-fontSize"></output>
+    <button class="step" data-set="fontSize" data-delta="1">가+</button>
+  </div>
+  <div class="setting">
+    <span>줄간격</span>
+    <button class="step" data-set="lineHeight" data-delta="-0.1">−</button>
+    <output id="out-lineHeight"></output>
+    <button class="step" data-set="lineHeight" data-delta="0.1">+</button>
+  </div>
+  <div class="setting">
+    <span>좌우 여백</span>
+    <button class="step" data-set="margin" data-delta="-1">−</button>
+    <output id="out-margin"></output>
+    <button class="step" data-set="margin" data-delta="1">+</button>
+  </div>
+  <div class="setting themes">
+    <span>테마</span>
+    <button data-theme="system">기기</button>
+    <button data-theme="dark">어둡게</button>
+    <button data-theme="light">밝게</button>
+    <button data-theme="sepia">세피아</button>
+  </div>
+</div>
+
+<!-- ───── 인용·그림 미리보기 ───── -->
+<div id="sheet-overlay" hidden></div>
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-grip"></div>
+  <div id="sheet-body" class="paper"></div>
+  <div class="sheet-actions">
+    <button id="sheet-go">본문에서 보기</button>
+    <button id="sheet-close">닫기</button>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

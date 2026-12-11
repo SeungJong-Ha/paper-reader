@@ -1,0 +1,31 @@
+# parser: 폰에서 바로 하는 논문 변환기 (Rust → WASM)
+
+`converter/static_extract.py`(정적 해석기)와 `converter/paper2epub.py`의 정리·링크·HTML 단계를 Rust로 옮긴 것입니다.
+WASM으로 빌드해서 앱(`app/parser-worker.js`)이 **폰 브라우저 안에서** PDF를 바로 변환합니다. Mac이 필요 없고, 논문이 기기 밖으로 나가지 않습니다.
+
+- 순수 Rust, C 코드 없음. 쓰는 라이브러리: `pdf_oxide`(글자·글꼴·위치), `hayro`(그림·수식 영역 그리기),
+  `regex`/`fancy-regex`, `skrifa`, `jpeg-encoder`, `miniz_oxide`. 모두 통신 기능이 없습니다.
+- 영어 낱말 사전(줄 끝 하이픈 처리)은 `/usr/share/dict/words`(Webster 2판, 공개 저작물)를 압축해서 `data/words.zlib`로 넣었습니다.
+
+## 빌드
+
+```bash
+rustup target add wasm32-unknown-unknown   # 처음 한 번
+./build.sh                                 # → app/parser/paper_parser.wasm
+```
+
+빌드한 뒤에는 `app/sw.js`의 `VERSION`을 올려야 폰에 새 변환기가 내려갑니다.
+
+## Mac에서 확인 (Python 결과와 비교)
+
+```bash
+cargo build
+./target/debug/p2h pdf 논문.pdf 출력폴더      # 출력폴더/<이름>.md, clean.md, out.html, img/
+./target/debug/p2h clean 정적해석.md 출력폴더  # 정리·링크·HTML 단계만
+P2H_DEBUG=1 ./target/debug/p2h pdf 논문.pdf 출력폴더   # 덩어리 분류·그림 영역을 stderr로
+```
+
+Python 쪽(`converter/`)이 기준입니다. 규칙을 고칠 때는 두 쪽을 같이 고치세요.
+- `src/clean.rs`, `src/html.rs`: 공개 논문 56편에서 Python(+pandoc)과 결과가 같습니다.
+- `src/extract.rs`, `src/pdfread.rs`: 같은 규칙이지만 글자를 읽는 라이브러리가 달라(PyMuPDF ↔ pdf_oxide) 결과가 조금 다릅니다.
+  56편 합계로 인용 링크·참고문헌·절 링크·끊긴 문단 수는 거의 같습니다.
