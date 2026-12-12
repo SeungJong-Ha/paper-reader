@@ -1,4 +1,4 @@
-# app/ 폴더만 GitHub Pages로 배포 (converter/ 등 나머지는 배포하지 않음)
+# app/ 폴더만 GitHub Pages로 배포 (나머지는 배포하지 않음)
 # 변환기 WASM(parser/, Rust)과 앱 JS(web/, TypeScript)는 여기서 `cargo xtask build`로 만들어
 # app/에 넣는다 (둘 다 저장소에는 넣지 않음)
 # 저장소 Settings → Pages → Source 를 "GitHub Actions"로 설정해야 동작.

@@ -33,3 +33,6 @@ HANDOFF.md
 # 앱 E2E 테스트 결과 (스크린샷)
 /web/test-results/
 /web/playwright-report/
+
+# Python 변환기: 보관용, 이 컴퓨터에만 둠 (2026-12-12 저장소에서 뺌)
+/converter/
