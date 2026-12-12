@@ -989,6 +989,9 @@ def extract_static(pdf: Path, workdir: Path) -> Path:
     for pno, page in enumerate(doc):
         if pno < start:
             continue
+        if pno > start and not in_refs:
+            # 원본 PDF 쪽이 바뀌는 자리 (보이지 않음, 앱 오른쪽 위에 쪽 번호로 표시)
+            md.append(f"::: {{.pg data-p={pno + 1} data-n={len(doc)}}}\n:::")
         blocks = []
         for r, lines in raw[pno]:
             # 문단 덩어리 맨 앞에 붙은 절 제목 줄 떼어 내기 ("2.1 Benchmarks…" + 본문)

@@ -1227,6 +1227,10 @@ pub fn extract_static(pdf: &[u8]) -> Result<Extracted, String> {
 
     for (pno, raw_page) in raw.into_iter().enumerate() {
         if pno < start { continue; }
+        if pno > start && !in_refs {
+            // 원본 PDF 쪽이 바뀌는 자리 (보이지 않음, 앱 오른쪽 위에 쪽 번호로 표시)
+            md.push(format!("::: {{.pg data-p={} data-n={np}}}\n:::", pno + 1));
+        }
         let page_rect = infos[pno].rect;
         let mut blocks: Vec<Block> = vec![];
         for (r, mut lines) in raw_page {

@@ -219,6 +219,7 @@ async function openPaper(id, pushHistory = true) {
   paperEl.innerHTML = body;
   for (const a of $$('a[href^="http"]', paperEl)) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
   $("#reader-title").textContent = meta.title;
+  state.pages = $$("div.pg[data-p]", paperEl);
   buildToc();
   $("#library").hidden = true;
   $("#reader").hidden = false;
@@ -244,7 +245,8 @@ function closeReader() {
   $("#reader").hidden = true;
   $("#library").hidden = false;
   paperEl.innerHTML = "";
-  state.id = null; state.depth = 0; state.jumps = [];
+  // 서재에서 앱을 나갈 때(화면 숨김) 마지막 논문 위치를 0으로 덮어쓰지 않도록 비움
+  state.id = null; state.meta = null; state.pages = []; state.depth = 0; state.jumps = [];
   window.scrollTo(0, 0);
   renderLibrary();
 }
@@ -274,17 +276,34 @@ function progress() {
   return max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
 }
 function savePosition() {
-  if (!state.meta) return;
+  if (!state.meta || $("#reader").hidden) return;
   state.meta.pos = currentPos();
   state.meta.progress = progress();
   state.meta.lastRead = Date.now();
   putPaper(state.meta);
 }
 
+// 원본 PDF 쪽 번호: 변환기가 쪽이 바뀌는 자리에 넣은 <div class="pg" data-p data-n> 중 화면 위쪽을 지난 마지막 것
+function showPage() {
+  const el = $("#page-badge"), pg = state.pages || [];
+  if (!pg.length) { el.hidden = true; return; }
+  const line = innerHeight * 0.3;
+  let lo = 0, hi = pg.length - 1, k = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (pg[mid].getBoundingClientRect().top < line) { k = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  const p = k >= 0 ? +pg[k].dataset.p : +pg[0].dataset.p - 1;
+  const n = pg[0].dataset.n;
+  el.textContent = n ? `${p} / ${n}쪽` : `${p}쪽`;
+  el.hidden = false;
+}
+
 let lastY = 0;
 function onScroll() {
   if ($("#reader").hidden) return;
   $("#progress-bar").style.width = (progress() * 100).toFixed(1) + "%";
+  showPage();
   const y = scrollY, bar = $("#topbar");
   if (y > lastY + 8 && y > 80) bar.classList.add("hide");
   else if (y < lastY - 8 || y < 80) bar.classList.remove("hide");
@@ -342,7 +361,8 @@ function previewNodes(t) {
   if (/^(ref-|fn)/.test(id)) return [b];
   if (/^(fig-|tab-|alg-)/.test(id)) {
     const out = [b];
-    const next = b.nextElementSibling, prev = b.previousElementSibling;
+    const sib = (n, d) => { do { n = n && n[d]; } while (n && n.matches("div.pg")); return n; };
+    const next = sib(b, "nextElementSibling"), prev = sib(b, "previousElementSibling");
     const hasMedia = n => n && (n.matches("table, figure, pre") || n.querySelector("img, table, math"));
     if (isCaption(b)) {                      // 캡션이면 붙어 있는 표·그림도 같이
       if (hasMedia(next)) out.push(next);

@@ -58,6 +58,11 @@ with sync_playwright() as p:
     pg.click('[data-set="fontSize"][data-delta="1"]'); pg.click('[data-set="fontSize"][data-delta="1"]'); pg.wait_for_timeout(300)
     shot(pg,'7_settings'); print('pos before/after font change', pos_before, pg.evaluate('JSON.stringify(currentPos())'))
     pg.click('#settings-panel [data-close]')
+    # 원본 PDF 쪽 번호 (변환기가 넣은 div.pg가 있을 때만)
+    if pg.locator('#paper div.pg').count():
+        print('page badge', pg.is_visible('#page-badge'), pg.inner_text('#page-badge'))
+    else:
+        print('skip: no page markers')
     # back to library via button, reopen and restore
     pg.wait_for_timeout(800); saved=pg.evaluate('JSON.stringify(currentPos())')
     pg.evaluate("document.getElementById('topbar').classList.remove('hide')"); pg.click('#btn-back'); pg.wait_for_timeout(600); print('library visible', pg.is_visible('#library')); shot(pg,'8_library_progress')

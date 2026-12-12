@@ -71,6 +71,15 @@ code { font-size: .9em; }
   transition: transform .25s ease;
 }
 #topbar.hide { transform: translateY(-110%); }
+/* 원본 PDF 쪽 번호 (오른쪽 위). 위쪽 메뉴가 보이면 그 아래로 */
+#page-badge {
+  position: fixed; right: 8px; top: calc(env(safe-area-inset-top) + 54px); z-index: 19;
+  font: 12px/1 system-ui, sans-serif; color: var(--dim); pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 80%, transparent); padding: 4px 7px; border-radius: 10px;
+  transition: top .25s ease;
+}
+#topbar.hide ~ #page-badge { top: calc(env(safe-area-inset-top) + 8px); }
+.paper div.pg { height: 0; margin: 0; }
 #topbar .title { flex: 1; font-size: 14px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 #return-pill {
