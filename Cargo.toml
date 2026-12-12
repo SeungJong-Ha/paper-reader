@@ -1,0 +1,17 @@
+# Rust workspace: 변환기(parser)와 빌드 도구(xtask)
+# 전체 빌드: cargo xtask build  (WASM 변환기 + 앱 TypeScript → app/)
+[workspace]
+members = ["parser", "xtask"]
+resolver = "3"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

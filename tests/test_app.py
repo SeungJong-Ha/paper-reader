@@ -1,5 +1,6 @@
 """앱 E2E 테스트 (휴대폰 크기 Chrome).
 사용법:
+  cargo xtask build                            # 변환기 WASM + 앱 JS를 app/에 만들기
   cd app && python3 -m http.server 8765 &      # 앱 띄우기 (localhost라 서비스 워커 동작)
   pip install playwright && playwright install chromium
   python3 tests/test_app.py <논문.pdf 또는 변환된 논문.html> [스크린샷 폴더]

@@ -4,8 +4,9 @@ If a local **HANDOFF.md** exists (Korean, not committed), read it first. It cove
 
 Hard rules:
 - **No network egress**: never add external API calls, telemetry, CDNs or cloud sync to `converter/` or `app/`. Never enable Marker `--use_llm` or pandoc `--webtex`. Do not relax the CSP in `app/index.html`.
-- If you change the HTML produced by `converter/paper2epub.py`, update `app/app.js` and `tests/test_app.py` to match (HANDOFF.md §5).
-- `parser/` is the Rust port of the converter that runs in the phone (WASM in `app/parser-worker.js`). The Python converter is the reference: when you change a rule in `static_extract.py` or `paper2epub.py`, port it to `parser/src/` too, rebuild with `parser/build.sh`, and bump `VERSION` in `app/sw.js`. New Rust dependencies must be pure Rust with no networking. Keep the worker's removal of network APIs; WASM runs only inside that worker, so the page CSP needs no `'wasm-unsafe-eval'`.
-- When shipping app changes, bump `VERSION` in `app/sw.js`.
+- If you change the HTML produced by `converter/paper2epub.py`, update `web/src/app.ts` and `tests/test_app.py` to match (HANDOFF.md §5).
+- `parser/` is the Rust port of the converter that runs in the phone (WASM in `web/src/parser-worker.ts`). The Python converter is the reference: when you change a rule in `static_extract.py` or `paper2epub.py`, port it to `parser/src/` too, rebuild with `cargo xtask build`, and bump `VERSION` in `web/src/sw.ts`. New Rust dependencies must be pure Rust with no networking. Keep the worker's removal of network APIs; WASM runs only inside that worker, so the page CSP needs no `'wasm-unsafe-eval'`.
+- App code is TypeScript in `web/src/` (strictest tsconfig, `web/tsconfig.base.json`); `app/app.js`, `app/sw.js`, `app/parser-worker.js` and `app/parser/paper_parser.wasm` are build outputs of `cargo xtask build` (`xtask/`, std-only Rust; also `wasm`, `web`, `check`), gitignored and built by the Pages workflow with the same command. The wasm step remaps local paths and refuses to copy a wasm that still contains them; keep that check. Never edit them directly, and do not loosen the tsconfig or add `any`/`@ts-ignore` to get past errors. `typescript` is the only npm dependency (pinned); keep it that way.
+- When shipping app changes, bump `VERSION` in `web/src/sw.ts`.
 - Write user-facing text (UI, READMEs) in Korean.
 - Never commit papers or converted outputs (`*.pdf`, `*.epub`, converted `*.html`).

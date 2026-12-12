@@ -1,4 +1,6 @@
 # app/ 폴더만 GitHub Pages로 배포 (converter/ 등 나머지는 배포하지 않음)
+# 변환기 WASM(parser/, Rust)과 앱 JS(web/, TypeScript)는 여기서 `cargo xtask build`로 만들어
+# app/에 넣는다 (둘 다 저장소에는 넣지 않음)
 # 저장소 Settings → Pages → Source 를 "GitHub Actions"로 설정해야 동작.
 # 액션 버전은 작성 시점 기준. 실패하면 각 액션의 최신 메이저 버전으로 올릴 것.
 name: Deploy reader app
@@ -6,7 +8,7 @@ name: Deploy reader app
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/github-pages.yml"]
+    paths: ["app/**", "web/**", "parser/**", "xtask/**", "Cargo.toml", "Cargo.lock", ".cargo/**", ".github/workflows/github-pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +28,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Rust 준비 (WASM 대상)
+        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+      - name: 빌드 (변환기 WASM + 앱 TypeScript strict 검사 → app/)
+        run: cargo xtask build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

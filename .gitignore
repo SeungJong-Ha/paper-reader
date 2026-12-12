@@ -8,6 +8,14 @@
 *.html
 !app/index.html
 
+# 앱 JS는 web/src/*.ts를 빌드한 결과 (cd web && npm run build)
+/app/app.js
+/app/parser-worker.js
+/app/sw.js
+# 변환기 WASM도 빌드 결과 (cargo xtask wasm)
+/app/parser/paper_parser.wasm
+node_modules/
+
 # 파이썬
 .venv/
 __pycache__/
@@ -18,3 +26,6 @@ __pycache__/
 
 # 로컬 전용 (인수인계 메모)
 HANDOFF.md
+
+# Rust 빌드 폴더
+/target/

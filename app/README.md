@@ -18,10 +18,11 @@ PWA로 설치하려면 앱 파일이 HTTPS 주소에 있어야 해요. 가장 �
 1. github.com에서 **Public** 저장소 `paper-reader`를 만들고, `paper-reader/` 폴더를 그대로 push
    (`.gitignore`가 PDF·EPUB·변환된 HTML은 빼 줘요)
 2. 저장소 **Settings → Pages** → Source: **GitHub Actions**
-3. push하면 `.github/workflows/github-pages.yml`이 `app/` 폴더만 배포해요. 1~2분 뒤 `https://<내 아이디>.github.io/paper-reader/`
+3. push하면 `.github/workflows/github-pages.yml`이 `cargo xtask build`로 변환기(Rust → WASM)와 앱 코드(TypeScript)를 빌드해 `app/` 폴더만 배포해요. 1~2분 뒤 `https://<내 아이디>.github.io/paper-reader/`
 
 **방법 B: 앱 파일만 올리는 경우**
 
+0. 먼저 Mac에서 빌드해요: 저장소 맨 위에서 `cargo xtask build` (Rust·Node.js 필요, `app/`에 `app.js`·`sw.js`·`parser-worker.js`·`parser/paper_parser.wasm`이 생김)
 1. **Public** 저장소를 만들고 **uploading an existing file** → 이 `app/` 폴더 *안의* 파일·폴더를 전부 끌어다 놓기
    (`index.html`이 저장소 맨 위에 있어야 해요)
 2. **Settings → Pages** → Source: **Deploy from a branch**, Branch: **main / (root)** → Save
@@ -48,14 +49,18 @@ PDF는 폰 안에서 변환돼요 (논문 한 편에 몇 초). 변환기는 인�
 
 ## 업데이트할 때
 
-파일을 고쳐 다시 올린 뒤 `sw.js` 맨 위의 `VERSION` 값(예: `paper-reader-v3` → `v4`)을 바꿔 주세요. 앱을 두 번쯤 껐다 켜면 새 버전으로 바뀌어요.
+`web/src/sw.ts` 맨 위의 `VERSION` 값(예: `paper-reader-v3` → `v4`)을 바꿔서 올려 주세요. 폰에서 앱을 열면 새 버전을 받아 두고, 서재 화면이면 바로 한 번 새로고침돼요 (읽는 중이면 서재로 돌아갈 때).
 
 ## 파일 구성
 
 | 파일 | 역할 |
 |---|---|
-| `index.html`, `app.css`, `app.js` | 앱 화면과 기능 |
-| `sw.js` | 오프라인 실행, 공유 메뉴로 받은 파일 처리 |
-| `parser-worker.js`, `parser/paper_parser.wasm` | PDF 변환기 (Rust로 만든 WASM, `../parser/build.sh`로 빌드) |
+| `index.html`, `app.css`, `app.js` | 앱 화면과 기능 (`app.js`는 `../web/src/app.ts`를 빌드한 것) |
+| `sw.js` | 오프라인 실행, 공유 메뉴로 받은 파일 처리 (`../web/src/sw.ts`) |
+| `parser-worker.js`, `parser/paper_parser.wasm` | PDF 변환기 (`../web/src/parser-worker.ts` + `../parser/`의 Rust로 만든 WASM) |
 | `manifest.webmanifest`, `icons/` | 앱 설치 정보, 아이콘 |
 | `fonts/` | Latin Modern 글꼴 (GUST Font License, 자유 배포 가능) |
+
+`app.js`, `sw.js`, `parser-worker.js`, `parser/paper_parser.wasm`은 빌드 결과라 저장소에 넣지 않아요.
+고칠 때는 `web/src/`(TypeScript)나 `parser/`(Rust)를 고치고 저장소 맨 위에서 `cargo xtask build`로 만들어요
+(가장 엄격한 타입 검사를 통과해야 만들어져요).

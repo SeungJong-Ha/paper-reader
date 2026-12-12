@@ -1,0 +1,12 @@
+{
+  "name": "paper-reader-web",
+  "private": true,
+  "description": "논문 리더 앱의 TypeScript 소스 → app/*.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.sw.json",
+    "check": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.sw.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

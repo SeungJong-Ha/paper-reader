@@ -1,0 +1,10 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "paper-reader 빌드 도구 (cargo xtask build)"
+publish = false
+
+# 의존성 없음 (표준 라이브러리만)
+[dependencies]
