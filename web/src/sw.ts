@@ -3,7 +3,7 @@
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
-const VERSION = "paper-reader-v10";
+const VERSION = "paper-reader-v11";
 const ASSETS = [
   "./", "./index.html", "./app.css", "./app.js", "./manifest.webmanifest",
   "./parser-worker.js",

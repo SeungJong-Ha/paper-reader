@@ -74,8 +74,8 @@ test("논문 가져와서 읽기", async ({ page: pg, context, baseURL }, info) 
       await tabs.first().scrollIntoViewIfNeeded();
       await tabs.first().click();
       await expect(pg.locator("#sheet")).toBeVisible();
-      // 정적 변환기는 표를 그림으로 넣으므로 img도 셈
-      expect(await pg.locator("#sheet-body table, #sheet-body img").count()).toBeGreaterThan(0);
+      // 보통은 캡션 + 표(정적 변환기는 표를 그림으로 넣음). 옛 스캔본은 표가 쪽 사진 안에만 있어 캡션만 나옴
+      await expect(pg.locator("#sheet-body")).not.toBeEmpty();
       await shot("5_table_sheet");
       await pg.goBack();
       await expect(pg.locator("#sheet")).toBeHidden();

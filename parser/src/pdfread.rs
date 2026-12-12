@@ -101,6 +101,8 @@ impl Line {
 struct G {
     c: char, bbox: R, ox: f64, oy: f64, font: String, size: f64,
     bold: bool, italic: bool, mono: bool,
+    /// 폭 표(/Widths) 없는 글꼴 (옛 스캔본 OCR 글자 층)
+    nw: bool,
 }
 
 fn base_font(name: &str) -> String {
@@ -133,13 +135,14 @@ impl Doc {
     fn glyphs(&self, i: usize) -> Vec<G> {
         let tf = self.info(i).tf;
         let styles = font_styles(self.page(i));
-        let chars = self.content_chars(i);
-        // 폭 표 없는 글꼴: 한 번의 문자열 그리기 안에서 이어지는 글자들의 위치를 표준 글꼴 폭으로 다시 계산
+        let (chars, filled) = self.content_chars(i);
+        // 폭 표 없는 글꼴 중 pdf_oxide에 폭을 채워 주지 못한 것(그림 묶음 안 글꼴):
+        // 한 번의 문자열 그리기 안에서 이어지는 글자들의 위치를 표준 글꼴 폭으로 다시 계산
         let mut xs: Vec<(f32, f32)> = Vec::with_capacity(chars.len());   // (고친 origin_x, 고친 폭)
         for (k, c) in chars.iter().enumerate() {
             let font = base_font(&c.font_name);
             let st = styles.get(&font).copied().unwrap_or_default();
-            if !st.nowidth { xs.push((c.origin_x, c.bbox.width)); continue; }
+            if !st.nowidth || filled.contains(&font) { xs.push((c.origin_x, c.bbox.width)); continue; }
             let w = |c: &pdf_oxide::layout::TextChar, st: &FontStyle| {
                 let tw = crate::stdwidths::width(&font, st.bold || BOLD_RE.is_match(&font), ITALIC_RE.is_match(&font) || font.contains(",Italic") || font.contains("BoldItalic"), c.char)
                     .unwrap_or(st.dw);
@@ -189,20 +192,21 @@ impl Doc {
                 for (j, cc) in s.into_iter().enumerate() {
                     let w = bbox.w() / n;
                     let b = R::new(bbox.x0 + w * j as f64, bbox.y0, bbox.x0 + w * (j + 1) as f64, bbox.y1);
-                    out.push(G { c: cc, bbox: b, ox: o.x + w * j as f64, oy: o.y, font: font.clone(), size, bold, italic, mono });
+                    out.push(G { c: cc, bbox: b, ox: o.x + w * j as f64, oy: o.y, font: font.clone(), size, bold, italic, mono, nw: st.nowidth });
                 }
                 continue;
             }
             if ch == '\u{0}' { continue; }
-            out.push(G { c: ch, bbox, ox: o.x, oy: o.y, font, size, bold, italic, mono });
+            out.push(G { c: ch, bbox, ox: o.x, oy: o.y, font, size, bold, italic, mono, nw: st.nowidth });
         }
         out
     }
 
     /// 글자들을 내용 순서 그대로 (pdf_oxide extract_chars는 위치로 정렬해 버려서 직접 부름)
-    fn content_chars(&self, i: usize) -> Vec<pdf_oxide::layout::TextChar> {
+    fn content_chars(&self, i: usize) -> (Vec<pdf_oxide::layout::TextChar>, std::collections::HashSet<String>) {
         use pdf_oxide::extractors::TextExtractor;
-        let run = || -> Option<Vec<pdf_oxide::layout::TextChar>> {
+        let mut filled = std::collections::HashSet::new();
+        let mut run = || -> Option<Vec<pdf_oxide::layout::TextChar>> {
             let page = self.ox.get_page(i).ok()?;
             let dict = page.as_dict()?;
             let content = self.ox.get_page_content_data(i).ok()?;
@@ -212,10 +216,91 @@ impl Doc {
                 ex.set_resources(res.clone());
                 ex.set_document(&self.ox);
                 let _ = self.ox.load_fonts_public(res, &mut ex);
+                filled.extend(fill_std_widths(&mut ex));
             }
-            ex.extract_owned(&content).ok()
+            let mut chars = ex.extract_owned(&content).ok()?;
+            if let Some(res) = dict.get("Resources") {
+                chars.extend(self.placed_form_chars(i, &content, res, &chars));
+            }
+            Some(chars)
         };
-        run().unwrap_or_else(|| self.ox.extract_chars(i).unwrap_or_default())
+        match run() {
+            Some(c) => (c, filled),
+            None => (self.ox.extract_chars(i).unwrap_or_default(), std::collections::HashSet::new()),
+        }
+    }
+
+    /// 쪽 전체를 그림 묶음(Form XObject)으로 감싼 PDF (IEEE Xplore 등에서 받은 파일)의 본문 글자.
+    /// pdf_oxide는 `/PlacedPDF` 표시 안의 글자를 InDesign 그림으로 보고 버리는데, 본문이 대부분인지
+    /// 보는 검사가 쪽 내용만 보고 그림 묶음 안은 보지 않아 본문이 통째로 빠짐. MuPDF(Python 쪽)는 다 읽음.
+    /// → 그런 그림 묶음은 그 내용을 직접 넘겨 한 번 더 읽음 (같은 검사가 이번엔 묶음 안 글자를 봄).
+    fn placed_form_chars(&self, i: usize, page_content: &[u8], page_res: &pdf_oxide::object::Object,
+                         have: &[pdf_oxide::layout::TextChar]) -> Vec<pdf_oxide::layout::TextChar> {
+        use pdf_oxide::content::{operators::Operator, parser::parse_content_stream};
+        use pdf_oxide::extractors::TextExtractor;
+        use pdf_oxide::object::Object;
+        const TAG: &[u8] = b"PlacedPDF";
+        let has_tag = |d: &[u8]| d.windows(TAG.len()).any(|w| w == TAG);
+        // 쪽 내용에 표시가 있으면 pdf_oxide가 스스로 판단함
+        if has_tag(page_content) { return Vec::new(); }
+        let resolve = |o: &Object| -> Option<Object> {
+            match o.as_reference() { Some(r) => self.ox.load_object(r).ok(), None => Some(o.clone()) }
+        };
+        let num = |o: &Object| o.as_real().or_else(|| o.as_integer().map(|v| v as f64));
+        // PDF 행렬 곱 (m 다음 n): [a b c d e f]
+        let mul = |m: [f64; 6], n: [f64; 6]| [
+            m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
+            m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
+            m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5],
+        ];
+        let Some(xobjs) = page_res.as_dict().and_then(|r| r.get("XObject")).and_then(|x| resolve(x)) else { return Vec::new() };
+        let Some(xobjs) = xobjs.as_dict() else { return Vec::new() };
+        let Ok(ops) = parse_content_stream(page_content) else { return Vec::new() };
+
+        let mut out = Vec::new();
+        let mut stack: Vec<[f64; 6]> = Vec::new();
+        let mut ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        for op in &ops {
+            match op {
+                Operator::SaveState => stack.push(ctm),
+                Operator::RestoreState => ctm = stack.pop().unwrap_or(ctm),
+                Operator::Cm { a, b, c, d, e, f } => {
+                    ctm = mul([*a as f64, *b as f64, *c as f64, *d as f64, *e as f64, *f as f64], ctm);
+                }
+                Operator::Do { name } => {
+                    let Some(r) = xobjs.get(name.as_str()).and_then(|o| o.as_reference()) else { continue };
+                    let Ok(obj) = self.ox.load_object(r) else { continue };
+                    let Some(fd) = obj.as_dict() else { continue };
+                    if fd.get("Subtype").and_then(|s| s.as_name()) != Some("Form") { continue }
+                    let Some(res) = fd.get("Resources").and_then(|x| resolve(x)) else { continue };
+                    if !res.as_dict().is_some_and(|d| d.contains_key("Font")) { continue }   // 글자 없는 그림
+                    let Ok(data) = obj.decode_stream_data() else { continue };
+                    if !has_tag(&data) { continue }
+                    let mtx = fd.get("Matrix").and_then(|m| m.as_array())
+                        .filter(|a| a.len() == 6)
+                        .and_then(|a| {
+                            let v: Vec<f64> = a.iter().filter_map(num).collect();
+                            (v.len() == 6).then(|| [v[0], v[1], v[2], v[3], v[4], v[5]])
+                        })
+                        .unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+                    let m = mul(mtx, ctm);
+                    let mut ex = TextExtractor::new();
+                    ex.set_page_index(i as u32);
+                    ex.set_resources(res.clone());
+                    ex.set_document(&self.ox);
+                    let _ = self.ox.load_fonts_public(&res, &mut ex);
+                    fill_std_widths(&mut ex);
+                    let mut content = format!("{} {} {} {} {} {} cm\n", m[0], m[1], m[2], m[3], m[4], m[5]).into_bytes();
+                    content.extend_from_slice(&data);
+                    if let Ok(cs) = ex.extract_owned(&content) { out.extend(cs); }
+                }
+                _ => {}
+            }
+        }
+        // 묶음 안에서 표시 밖에 있던 글자는 첫 번째 읽기에서 이미 나왔으므로 겹치는 것은 버림
+        out.retain(|c| !have.iter().any(|h| h.char == c.char
+            && (h.origin_x - c.origin_x).abs() < 0.5 && (h.origin_y - c.origin_y).abs() < 0.5));
+        out
     }
 
     /// 디버그용: 글자 목록
@@ -228,7 +313,8 @@ impl Doc {
 
     /// 쪽 하나의 덩어리들: [(rect, lines)] (PyMuPDF read_pages()의 한 쪽, absorb 전)
     pub fn raw_blocks(&self, i: usize) -> Vec<(R, Vec<Line>)> {
-        let lines = build_lines(self.glyphs(i));
+        let mid = self.info(i).rect.w() / 2.0;
+        let lines = build_lines(self.glyphs(i), mid);
         build_blocks(lines, self.info(i).rect.w() / 2.0)
     }
 
@@ -275,6 +361,33 @@ impl Doc {
                             target_init: hayro::vello_cpu::TargetInit::Clear(bg), ..Default::default() });
         pm
     }
+}
+
+/// 폭 표(/Widths)가 없는 단순 글꼴(옛 스캔본 OCR 글자 층의 TimesNewRoman·Arial 등)에 표준 글꼴 폭을 채워 넣음.
+/// pdf_oxide는 정식 표준 글꼴 이름(Times-Roman 등)일 때만 내장 폭을 쓰고 나머지는 모든 글자를 같은 폭으로 늘어놓아,
+/// 낱말 안 글자 위치가 어긋나고 위치순 정렬에서 글자가 뒤섞임. MuPDF는 비슷한 글꼴로 바꿔 실제 폭을 씀.
+/// 돌려주는 값: 폭을 채운 글꼴 이름(부분 글꼴 접두어 없이)
+fn fill_std_widths(ex: &mut pdf_oxide::extractors::TextExtractor<'_>) -> Vec<String> {
+    let mut done = Vec::new();
+    for (key, f) in ex.get_font_set() {
+        if f.widths.is_some() || !matches!(f.subtype.as_str(), "Type1" | "TrueType" | "MMType1") { continue }
+        let name = base_font(&f.base_font);
+        let bold = BOLD_RE.is_match(&name);
+        let italic = ITALIC_RE.is_match(&name);
+        let mut g = (*f).clone();
+        let mut ws = vec![0.0f32; 256];
+        for (code, w) in ws.iter_mut().enumerate() {
+            let ch = g.get_encoded_char(code as u8).unwrap_or(code as u8 as char);
+            *w = crate::stdwidths::width(&name, bold, italic, ch).unwrap_or(g.default_width);
+        }
+        g.widths = Some(ws);
+        g.first_char = Some(0);
+        g.last_char = Some(255);
+        g.byte_to_width_table = std::sync::OnceLock::new();
+        ex.add_font(key, g);
+        done.push(name);
+    }
+    done
 }
 
 /// 글꼴 설명(FontDescriptor)의 Flags·ItalicAngle·FontWeight로 본 글꼴 성질 (MuPDF span flags에 해당)
@@ -487,7 +600,7 @@ fn same_style(s: &Span, g: &G) -> bool {
 }
 
 /// 글자들을 줄로: 같은 기준선끼리 → x로 정렬 → 넓은 틈에서 자름 → 작은 위·아래첨자 조각은 옆 줄에 붙임
-fn build_lines(mut gs: Vec<G>) -> Vec<Line> {
+fn build_lines(mut gs: Vec<G>, mid: f64) -> Vec<Line> {
     if gs.is_empty() { return vec![]; }
     gs.sort_by(|a, b| a.oy.total_cmp(&b.oy).then(a.ox.total_cmp(&b.ox)));
     // 1) 기준선 묶음
@@ -503,6 +616,19 @@ fn build_lines(mut gs: Vec<G>) -> Vec<Line> {
     let mut segs: Vec<Vec<G>> = vec![];
     for mut row in rows {
         row.sort_by(|a, b| a.bbox.x0.total_cmp(&b.bbox.x0));
+        // 이 줄의 보통 낱말 간격. 옛 스캔본 OCR 글자 층은 글자 크기를 작게 적고 낱말 사이를 크게 벌려 두어
+        // (글자 크기의 1.5~2.5배) 고정 기준으로 자르면 낱말마다 조각남 → OCR 글꼴 줄은 낱말 간격의 2배보다 넓을 때만 자름
+        let mut gaps: Vec<f64> = vec![];
+        let mut pe: Option<f64> = None;
+        for g in row.iter().filter(|g| !g.c.is_whitespace()) {
+            if let Some(e) = pe { let d = g.bbox.x0 - e; if d > 0.15 * g.size { gaps.push(d / g.size); } }
+            pe = Some(pe.map_or(g.bbox.x1, |e| e.max(g.bbox.x1)));
+        }
+        gaps.sort_by(|a, b| a.total_cmp(b));
+        let word_gap = if gaps.len() >= 4 { gaps[gaps.len() / 2] } else { 0.0 };
+        // 보통 PDF(표의 칸 사이도 넓음)에는 적용하지 않음
+        let ocr = row.iter().filter(|g| g.nw).count() * 2 > row.len();
+        let split_at = if ocr { (2.0 * word_gap).clamp(1.0, 4.0) } else { 1.0 };
         let mut cur: Vec<G> = vec![];
         let mut end = f64::MIN;
         for g in row {
@@ -515,7 +641,9 @@ fn build_lines(mut gs: Vec<G>) -> Vec<Line> {
             if !cur.is_empty() {
                 let gap = g.bbox.x0 - end;
                 let sz = g.size.max(cur.last().unwrap().size);
-                if gap > 1.0 * sz || g.bbox.x1 < end - 2.0 * sz {
+                // 쪽 가운데(단 사이 여백)를 건너는 틈은 늘 자름
+                let crosses_mid = gap > 1.0 * sz && end <= mid + 2.0 && g.bbox.x0 >= mid - 2.0;
+                if gap > split_at * sz || crosses_mid || g.bbox.x1 < end - 2.0 * sz {
                     segs.push(std::mem::take(&mut cur));
                     end = f64::MIN;
                 }
