@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "lib": ["es2022", "dom"],
+    "types": ["node"]
+  },
+  "files": ["playwright.config.ts", "tests/serve.ts", "tests/app.spec.ts"]
+}

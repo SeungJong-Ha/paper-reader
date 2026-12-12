@@ -1,12 +1,16 @@
 {
   "name": "paper-reader-web",
   "private": true,
-  "description": "논문 리더 앱의 TypeScript 소스 → app/*.js",
+  "type": "module",
+  "description": "논문 리더 앱의 TypeScript 소스 → app/*.js, 앱 E2E 테스트",
   "scripts": {
     "build": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.sw.json",
-    "check": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.sw.json --noEmit"
+    "check": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.sw.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "tsc -p tsconfig.test.json && playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.5",
     "typescript": "7.0.2"
   }
 }

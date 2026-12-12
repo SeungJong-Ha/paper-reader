@@ -4,6 +4,7 @@
 //!   wasm    parser/ → app/parser/paper_parser.wasm
 //!   web     web/src/*.ts → app/app.js, sw.js, parser-worker.js (가장 엄격한 타입 검사 포함)
 //!   check   타입 검사만 (Rust + TypeScript, 파일을 만들지 않음)
+//!   test    build 후 앱 E2E 테스트 (Playwright, 휴대폰 크기 Chrome): cargo xtask test <논문.pdf|.html>
 
 use std::env;
 use std::ffi::OsStr;
@@ -24,6 +25,10 @@ fn main() -> ExitCode {
         "wasm" => wasm(&root),
         "web" => web(&root, false),
         "check" => check(&root),
+        "test" => match env::args_os().nth(2) {
+            Some(sample) => wasm(&root).and_then(|()| web(&root, false)).and_then(|()| e2e(&root, Path::new(&sample))),
+            None => Err("테스트할 논문 파일을 주세요: cargo xtask test <논문.pdf 또는 변환된 논문.html>".into()),
+        },
         "" | "help" | "-h" | "--help" => {
             help();
             return ExitCode::SUCCESS;
@@ -46,6 +51,8 @@ fn help() {
          \n  wasm    변환기만: parser/ → app/parser/{WASM_NAME}\
          \n  web     앱 JS만: web/src/*.ts → app/*.js\
          \n  check   타입 검사만 (Rust + TypeScript)\
+         \n  test    build 후 앱 E2E 테스트: cargo xtask test <논문.pdf|.html>\
+         \n          (배포된 사이트를 확인하려면 APP_URL=https://…/ 을 함께)\
          \n\n처음 한 번: rustup target add {WASM_TARGET}, Node.js 설치\
          \n앱을 바꿨으면 web/src/sw.ts의 VERSION을 올리세요."
     );
@@ -145,4 +152,14 @@ fn check(root: &Path) -> Result {
     run(cargo().current_dir(root).args(["check", "--workspace", "--all-targets"]))?;
     run(cargo().current_dir(root).args(["check", "--package", "paper-parser", "--lib", "--target", WASM_TARGET]))?;
     web(root, true)
+}
+
+/// 앱 E2E 테스트 (web/tests/app.spec.ts). 스크린샷은 web/test-results/
+fn e2e(root: &Path, sample: &Path) -> Result {
+    let sample = fs::canonicalize(sample).map_err(|e| format!("{}: {e}", sample.display()))?;
+    let web_dir = root.join("web");
+    println!("== 앱 E2E 테스트 ({})", sample.file_name().unwrap_or_default().to_string_lossy());
+    // 테스트용 Chrome (이미 있으면 그대로)
+    run(npm().current_dir(&web_dir).args(["exec", "--", "playwright", "install", "chromium"]))?;
+    run(npm().current_dir(&web_dir).env("SAMPLE", &sample).args(["run", "--silent", "test"]))
 }

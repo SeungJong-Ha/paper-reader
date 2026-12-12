@@ -29,3 +29,7 @@ HANDOFF.md
 
 # Rust 빌드 폴더
 /target/
+
+# 앱 E2E 테스트 결과 (스크린샷)
+/web/test-results/
+/web/playwright-report/
